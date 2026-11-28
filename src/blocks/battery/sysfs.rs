@@ -234,9 +234,8 @@ impl BatteryDevice for Device {
             .error("Failed to get capacity")?;
 
         // A * V = W
-        let power = power_now
-            .or_else(|| current_now.zip(voltage_now).map(|(c, v)| c * v))
-            .filter(|&p| p != 0.0);
+        let power = power_now.or_else(|| current_now.zip(voltage_now).map(|(c, v)| c * v));
+        let nz_power = power.filter(|&p| p != 0.0);
 
         // Ah * V = Wh
         // Wh / W = h
@@ -244,9 +243,9 @@ impl BatteryDevice for Device {
             BatteryStatus::Charging =>
             {
                 #[allow(clippy::unnecessary_lazy_evaluations)]
-                time_to_full.or_else(|| match (energy_now, energy_full, power) {
+                time_to_full.or_else(|| match (energy_now, energy_full, nz_power) {
                     (Some(en), Some(ef), Some(p)) => Some((ef - en) / p * 3600.0),
-                    _ => match (charge_now, charge_full, voltage_now, power) {
+                    _ => match (charge_now, charge_full, voltage_now, nz_power) {
                         (Some(cn), Some(cf), Some(v), Some(p)) => Some((cf - cn) * v / p * 3600.0),
                         _ => None,
                     },
@@ -255,9 +254,9 @@ impl BatteryDevice for Device {
             BatteryStatus::Discharging =>
             {
                 #[allow(clippy::unnecessary_lazy_evaluations)]
-                time_to_empty.or_else(|| match (energy_now, power) {
+                time_to_empty.or_else(|| match (energy_now, nz_power) {
                     (Some(en), Some(p)) => Some(en / p * 3600.0),
-                    _ => match (charge_now, voltage_now, power) {
+                    _ => match (charge_now, voltage_now, nz_power) {
                         (Some(cn), Some(v), Some(p)) => Some(cn * v / p * 3600.0),
                         _ => None,
                     },
