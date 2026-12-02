@@ -18,7 +18,9 @@ pub fn init(never_pause: bool) {
     }
 }
 
-pub(crate) fn print_blocks<B>(blocks: &[B], config: &SharedConfig)
+/// Prints the blocks unless the output is identical to `last_output`, which
+/// is updated with whatever was printed.
+pub(crate) fn print_blocks<B>(blocks: &[B], config: &SharedConfig, last_output: &mut String)
 where
     B: Borrow<RenderedBlock>,
 {
@@ -136,5 +138,10 @@ where
         rendered_blocks.push(separator);
     }
 
-    println!("{},", serde_json::to_string(&rendered_blocks).unwrap());
+    let output = serde_json::to_string(&rendered_blocks).unwrap();
+    // Skip redundant updates, as each one makes the bar redraw itself
+    if output != *last_output {
+        println!("{output},");
+        *last_output = output;
+    }
 }
