@@ -80,6 +80,18 @@ async fn sleep_opt(dur: Option<Duration>) {
     }
 }
 
+async fn check_state(shell: &str, command: &str) -> Result<bool> {
+    let output = Command::new(shell)
+        .args(["-c", command])
+        .output()
+        .await
+        .error("Failed to run command_state")?;
+    Ok(!std::str::from_utf8(&output.stdout)
+        .error("The output of command_state is invalid UTF-8")?
+        .trim()
+        .is_empty())
+}
+
 pub(crate) fn prepare(config: &Config) -> Result<Arc<BlockPlan>> {
     let format = config.format.with_default(" $icon ")?;
     let icon_on = config
@@ -110,15 +122,7 @@ pub(crate) async fn run(config: &Config, api: &CommonApi, plan: &Arc<BlockPlan>)
 
     loop {
         // Check state
-        let output = Command::new(&shell)
-            .args(["-c", &config.command_state])
-            .output()
-            .await
-            .error("Failed to run command_state")?;
-        let is_on = !std::str::from_utf8(&output.stdout)
-            .error("The output of command_state is invalid UTF-8")?
-            .trim()
-            .is_empty();
+        let is_on = check_state(&shell, &config.command_state).await?;
 
         let output = if is_on { &output_on } else { &output_off };
         let mut widget = output.new_widget();
@@ -141,6 +145,7 @@ pub(crate) async fn run(config: &Config, api: &CommonApi, plan: &Arc<BlockPlan>)
                 _ = api.wait_for_update_request() => break,
                 Some(action) = actions.recv() => match action.as_ref() {
                     "toggle" => {
+                        let is_on = check_state(&shell, &config.command_state).await?;
                         let cmd = if is_on {
                             &config.command_off
                         } else {
@@ -208,5 +213,76 @@ mod tests {
             plan.output("off").unwrap().single_icon("icon").unwrap(),
             "my_disabled_icon"
         );
+    }
+
+    #[tokio::test]
+    async fn toggle_rechecks_state_before_running_command() {
+        use crate::{RequestCmd, geolocator::Geolocator};
+        use std::sync::Arc;
+        use tokio::sync::mpsc;
+
+        let path = std::env::temp_dir().join(format!(
+            "i3status-rs-toggle-test-{}.txt",
+            std::process::id()
+        ));
+        std::fs::write(&path, "on").unwrap();
+
+        let config = Config {
+            format: Default::default(),
+            command_on: format!("printf on > '{}'", path.display()),
+            command_off: format!("printf off > '{}'", path.display()),
+            command_state: format!("grep -x on '{}'", path.display()),
+            icon_on: None,
+            icon_off: None,
+            interval: None,
+            state_on: Some(State::Good),
+            state_off: Some(State::Idle),
+        };
+        let plan = prepare(&config).unwrap();
+        let (tx, mut rx) = mpsc::unbounded_channel();
+        let api = CommonApi {
+            id: 0,
+            update_request: Arc::new(tokio::sync::Notify::new()),
+            request_sender: tx,
+            error_interval: Duration::from_secs(1),
+            geolocator: Arc::new(Geolocator::default()),
+            max_retries: None,
+        };
+
+        let handle = tokio::spawn(async move { run(&config, &api, &plan).await });
+
+        let mut actions = None;
+        let mut initial_state = None;
+        while actions.is_none() || initial_state.is_none() {
+            let request = tokio::time::timeout(Duration::from_secs(5), rx.recv())
+                .await
+                .unwrap()
+                .unwrap();
+            match request.cmd {
+                RequestCmd::SubscribeToActions(tx) => actions = Some(tx),
+                RequestCmd::SetWidget(widget) => initial_state = Some(widget.state),
+                _ => {}
+            }
+        }
+        assert_eq!(initial_state, Some(State::Good));
+
+        std::fs::write(&path, "off").unwrap();
+        actions.unwrap().send("toggle".into()).unwrap();
+
+        let next_state = loop {
+            let request = tokio::time::timeout(Duration::from_secs(5), rx.recv())
+                .await
+                .unwrap()
+                .unwrap();
+            if let RequestCmd::SetWidget(widget) = request.cmd {
+                break Some(widget.state);
+            }
+        };
+        let content = std::fs::read_to_string(&path).unwrap();
+        let _ = std::fs::remove_file(&path);
+        handle.abort();
+
+        assert_eq!(content.trim(), "on");
+        assert_eq!(next_state, Some(State::Good));
     }
 }
