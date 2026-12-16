@@ -429,3 +429,42 @@ pub fn calendar_events_request(start: DateTime<Utc>, end: DateTime<Utc>) -> Stri
         </c:calendar-query>"#
     )
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use chrono::TimeZone;
+
+    #[test]
+    fn parse_events_with_crlf_escaped_calendar_data() {
+        let report = concat!(
+            r#"<d:multistatus xmlns:d="DAV:" xmlns:c="urn:ietf:params:xml:ns:caldav">"#,
+            "<d:response>",
+            "<d:href>/calendars/test/event.ics</d:href>",
+            "<d:propstat>",
+            "<d:prop><c:calendar-data>",
+            "BEGIN:VCALENDAR&#13;\n",
+            "VERSION:2.0&#13;\n",
+            "BEGIN:VEVENT&#13;\n",
+            "UID:test-event&#13;\n",
+            "DTSTART:20260102T100000Z&#13;\n",
+            "DTEND:20260102T110000Z&#13;\n",
+            "SUMMARY:Test event&#13;\n",
+            "END:VEVENT&#13;\n",
+            "END:VCALENDAR&#13;\n",
+            "</c:calendar-data></d:prop>",
+            "<d:status>HTTP/1.1 200 OK</d:status>",
+            "</d:propstat>",
+            "</d:response>",
+            "</d:multistatus>",
+        );
+        let multi_status: Multistatus = quick_xml::de::from_str(report).unwrap();
+        let start = Utc.with_ymd_and_hms(2026, 1, 1, 0, 0, 0).unwrap();
+        let end = Utc.with_ymd_and_hms(2026, 1, 3, 0, 0, 0).unwrap();
+
+        let events = parse_events(multi_status, start, end).unwrap();
+
+        assert_eq!(events.len(), 1);
+        assert_eq!(events[0].summary.as_deref(), Some("Test event"));
+    }
+}
