@@ -148,6 +148,7 @@ pub struct BarState {
 
     widget_updates_sender: WidgetUpdatesSender,
     blocks_render_cache: Vec<RenderedBlock>,
+    last_output: String,
 
     request_sender: mpsc::UnboundedSender<Request>,
     request_receiver: mpsc::UnboundedReceiver<Request>,
@@ -267,6 +268,7 @@ impl BarState {
 
             widget_updates_sender,
             blocks_render_cache: Vec::new(),
+            last_output: String::new(),
 
             request_sender,
             request_receiver,
@@ -415,11 +417,19 @@ impl BarState {
         Ok(())
     }
 
-    fn render(&self) {
+    fn render(&mut self) {
         if let Some(id) = self.fullscreen_block {
-            protocol::print_blocks(&[&self.blocks_render_cache[id]], &self.config.shared);
+            protocol::print_blocks(
+                &[&self.blocks_render_cache[id]],
+                &self.config.shared,
+                &mut self.last_output,
+            );
         } else {
-            protocol::print_blocks(&self.blocks_render_cache, &self.config.shared);
+            protocol::print_blocks(
+                &self.blocks_render_cache,
+                &self.config.shared,
+                &mut self.last_output,
+            );
         }
     }
 
