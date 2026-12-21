@@ -128,10 +128,10 @@ pub(crate) async fn run(config: &Config, api: &CommonApi, plan: &Arc<BlockPlan>)
                 MatchRule::builder()
                     .msg_type(zbus::message::Type::Signal)
                     .path("/org/freedesktop/NetworkManager")
-                    .and_then(|x| x.interface("org.freedesktop.DBus.Properties"))
-                    .and_then(|x| x.member("PropertiesChanged"))
-                    .unwrap()
-                    .build(),
+                    .interface("org.freedesktop.DBus.Properties")
+                    .member("PropertiesChanged")
+                    .build()
+                    .unwrap(),
             )
             .await
             .error("Failed to add match")?;
@@ -140,10 +140,10 @@ pub(crate) async fn run(config: &Config, api: &CommonApi, plan: &Arc<BlockPlan>)
                 MatchRule::builder()
                     .msg_type(zbus::message::Type::Signal)
                     .path_namespace("/org/freedesktop/NetworkManager/ActiveConnection")
-                    .and_then(|x| x.interface("org.freedesktop.DBus.Properties"))
-                    .and_then(|x| x.member("PropertiesChanged"))
-                    .unwrap()
-                    .build(),
+                    .interface("org.freedesktop.DBus.Properties")
+                    .member("PropertiesChanged")
+                    .build()
+                    .unwrap(),
             )
             .await
             .error("Failed to add match")?;
@@ -152,10 +152,10 @@ pub(crate) async fn run(config: &Config, api: &CommonApi, plan: &Arc<BlockPlan>)
                 MatchRule::builder()
                     .msg_type(zbus::message::Type::Signal)
                     .path_namespace("/org/freedesktop/NetworkManager/IP4Config")
-                    .and_then(|x| x.interface("org.freedesktop.DBus.Properties"))
-                    .and_then(|x| x.member("PropertiesChanged"))
-                    .unwrap()
-                    .build(),
+                    .interface("org.freedesktop.DBus.Properties")
+                    .member("PropertiesChanged")
+                    .build()
+                    .unwrap(),
             )
             .await
             .error("Failed to add match")?;
