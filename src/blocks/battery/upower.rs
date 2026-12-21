@@ -1,8 +1,7 @@
 use tokio::try_join;
 use zbus::fdo::{PropertiesChangedStream, PropertiesProxy};
 use zbus::proxy::{CacheProperties, OwnerChangedStream};
-use zbus::{Connection, zvariant};
-use zvariant::ObjectPath;
+use zbus::{Connection, ObjectPath, OwnedObjectPath};
 
 use super::{BatteryDevice, BatteryInfo, BatteryStatus, DeviceName};
 use crate::blocks::prelude::*;
@@ -56,9 +55,7 @@ impl DeviceConnection {
 
         let changes = PropertiesProxy::builder(dbus_conn)
             .destination("org.freedesktop.UPower")
-            .unwrap()
             .path(device_proxy.inner().path().to_owned())
-            .unwrap()
             .build()
             .await
             .error("Failed to create PropertiesProxy")?
@@ -105,7 +102,6 @@ async fn device_proxy(
 ) -> Result<DeviceProxy<'static>> {
     DeviceProxy::builder(dbus_conn)
         .path(path.into())
-        .unwrap()
         .cache_properties(CacheProperties::No)
         .build()
         .await
@@ -315,15 +311,15 @@ trait Device {
     default_path = "/org/freedesktop/UPower"
 )]
 trait UPower {
-    fn enumerate_devices(&self) -> zbus::Result<Vec<zvariant::OwnedObjectPath>>;
+    fn enumerate_devices(&self) -> zbus::Result<Vec<OwnedObjectPath>>;
 
-    fn get_display_device(&self) -> zbus::Result<zvariant::OwnedObjectPath>;
-
-    #[zbus(signal)]
-    fn device_added(&self, device: zvariant::OwnedObjectPath) -> zbus::Result<()>;
+    fn get_display_device(&self) -> zbus::Result<OwnedObjectPath>;
 
     #[zbus(signal)]
-    fn device_removed(&self, device: zvariant::OwnedObjectPath) -> zbus::Result<()>;
+    fn device_added(&self, device: OwnedObjectPath) -> zbus::Result<()>;
+
+    #[zbus(signal)]
+    fn device_removed(&self, device: OwnedObjectPath) -> zbus::Result<()>;
 
     #[zbus(property)]
     fn on_battery(&self) -> zbus::Result<bool>;

@@ -152,14 +152,12 @@ impl SystemdDriver {
 
         let proxy = UnitProxy::builder(&dbus_conn)
             .path(path.clone())
-            .error("Could not set path")?
             .build()
             .await
             .error("Failed to create UnitProxy")?;
 
         let service_proxy = ServiceProxy::builder(&dbus_conn)
             .path(path)
-            .error("Could not set path")?
             .build()
             .await
             .error("Failed to create ServiceProxy")?;

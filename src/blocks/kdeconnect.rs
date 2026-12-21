@@ -348,7 +348,6 @@ impl Device {
             let device_proxy = DeviceDbusProxy::builder(daemon_proxy.inner().connection())
                 .cache_properties(zbus::proxy::CacheProperties::No)
                 .path(format!("/modules/kdeconnect/devices/{id}"))
-                .unwrap()
                 .build()
                 .await
                 .error("Failed to create DeviceDbusProxy")?;
@@ -372,7 +371,6 @@ impl Device {
         let battery_proxy = BatteryDbusProxy::builder(daemon_proxy.inner().connection())
             .cache_properties(zbus::proxy::CacheProperties::No)
             .path(battery_path)
-            .error("Failed to set battery path")?
             .build()
             .await
             .error("Failed to create BatteryDbusProxy")?;
@@ -380,14 +378,12 @@ impl Device {
             NotificationsDbusProxy::builder(daemon_proxy.inner().connection())
                 .cache_properties(zbus::proxy::CacheProperties::No)
                 .path(notifications_path)
-                .error("Failed to set notifications path")?
                 .build()
                 .await
                 .error("Failed to create BatteryDbusProxy")?;
         let connectivity_proxy = ConnectivityDbusProxy::builder(daemon_proxy.inner().connection())
             .cache_properties(zbus::proxy::CacheProperties::No)
             .path(connectivity_path)
-            .error("Failed to set connectivity path")?
             .build()
             .await
             .error("Failed to create ConnectivityDbusProxy")?;

@@ -19,23 +19,25 @@
 //!
 //! …consequently `zbus-xmlgen` did not generate code for the above interfaces.
 
+use serde::Deserialize;
 use std::collections::HashMap;
-use zbus::zvariant::{self, ObjectPath, OwnedValue, Value};
+use zbus::{self, ObjectPath, OwnedVariant, Type, Variant};
 
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, Type, Deserialize)]
+#[zbus(signature = "a{sv}")]
 pub struct PlayerMetadata {
     pub title: Option<String>,
     pub artist: Option<String>,
     pub url: Option<String>,
 }
 
-impl TryFrom<OwnedValue> for PlayerMetadata {
-    type Error = <HashMap<String, OwnedValue> as TryFrom<OwnedValue>>::Error;
+impl TryFrom<OwnedVariant> for PlayerMetadata {
+    type Error = <HashMap<String, OwnedVariant> as TryFrom<OwnedVariant>>::Error;
 
-    fn try_from(value: OwnedValue) -> Result<Self, Self::Error> {
-        let map = HashMap::<String, OwnedValue>::try_from(value)?;
+    fn try_from(value: OwnedVariant) -> Result<Self, Self::Error> {
+        let map = HashMap::<String, OwnedVariant>::try_from(value)?;
 
-        let val_to_string = |val: &Value| {
+        let val_to_string = |val: &Variant| {
             val.downcast_ref::<&str>()
                 .ok()
                 .and_then(|val| (!val.is_empty()).then(|| val.to_string()))
@@ -45,7 +47,7 @@ impl TryFrom<OwnedValue> for PlayerMetadata {
 
         let artists = map
             .get("xesam:artist")
-            .and_then(|val| val.downcast_ref::<&zvariant::Array>().ok())
+            .and_then(|val| val.downcast_ref::<&zbus::Array>().ok())
             .map(|val| val.inner());
         let artist = artists.and_then(|val| val.first()).and_then(val_to_string);
 

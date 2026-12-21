@@ -230,8 +230,7 @@ impl DeviceMonitor {
         let dbus_conn = new_system_dbus_connection().await?;
         let manager_proxy = ObjectManagerProxy::builder(&dbus_conn)
             .destination("org.bluez")
-            .and_then(|x| x.path("/"))
-            .unwrap()
+            .path("/")
             .build()
             .await
             .error("Failed to create ObjectManagerProxy")?;
@@ -420,8 +419,7 @@ impl Device {
             return Ok(Some(Self {
                 props: PropertiesProxy::builder(manager_proxy.inner().connection())
                     .destination("org.bluez")
-                    .and_then(|x| x.path(path.clone()))
-                    .unwrap()
+                    .path(path.clone())
                     .build()
                     .await
                     .error("Failed to create PropertiesProxy")?,
@@ -429,14 +427,12 @@ impl Device {
                     // No caching because https://github.com/greshake/i3status-rust/issues/1565#issuecomment-1379308681
                     .cache_properties(zbus::proxy::CacheProperties::No)
                     .path(path.clone())
-                    .unwrap()
                     .build()
                     .await
                     .error("Failed to create Device1Proxy")?,
                 battery: Battery1Proxy::builder(manager_proxy.inner().connection())
                     .cache_properties(zbus::proxy::CacheProperties::No)
                     .path(path)
-                    .unwrap()
                     .build()
                     .await
                     .error("Failed to create Battery1Proxy")?,

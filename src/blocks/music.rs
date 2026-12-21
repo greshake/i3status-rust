@@ -281,10 +281,10 @@ pub(crate) async fn run(config: &Config, api: &CommonApi, plan: &Arc<BlockPlan>)
         MatchRule::builder()
             .msg_type(zbus::message::Type::Signal)
             .interface("org.freedesktop.DBus.Properties")
-            .and_then(|x| x.member("PropertiesChanged"))
-            .and_then(|x| x.path("/org/mpris/MediaPlayer2"))
-            .unwrap()
-            .build(),
+            .member("PropertiesChanged")
+            .path("/org/mpris/MediaPlayer2")
+            .build()
+            .unwrap(),
         &dbus_conn,
         None,
     )
@@ -295,10 +295,10 @@ pub(crate) async fn run(config: &Config, api: &CommonApi, plan: &Arc<BlockPlan>)
         MatchRule::builder()
             .msg_type(zbus::message::Type::Signal)
             .interface("org.freedesktop.DBus")
-            .and_then(|x| x.member("NameOwnerChanged"))
-            .and_then(|x| x.arg0ns("org.mpris.MediaPlayer2"))
-            .unwrap()
-            .build(),
+            .member("NameOwnerChanged")
+            .arg0ns("org.mpris.MediaPlayer2")
+            .build()
+            .unwrap(),
         &dbus_conn,
         None,
     )
@@ -573,7 +573,6 @@ impl Player {
 
         let proxy = zbus_mpris::PlayerProxy::builder(dbus_conn)
             .destination(bus_name.clone())
-            .error("failed to set proxy destination")?
             .build()
             .await
             .error("failed to open player proxy")?;
