@@ -128,10 +128,10 @@
 <a href=#128 id=128 data-nosnippet>128</a>                MatchRule::builder()
 <a href=#129 id=129 data-nosnippet>129</a>                    .msg_type(zbus::message::Type::Signal)
 <a href=#130 id=130 data-nosnippet>130</a>                    .path(<span class="string">"/org/freedesktop/NetworkManager"</span>)
-<a href=#131 id=131 data-nosnippet>131</a>                    .and_then(|x| x.interface(<span class="string">"org.freedesktop.DBus.Properties"</span>))
-<a href=#132 id=132 data-nosnippet>132</a>                    .and_then(|x| x.member(<span class="string">"PropertiesChanged"</span>))
-<a href=#133 id=133 data-nosnippet>133</a>                    .unwrap()
-<a href=#134 id=134 data-nosnippet>134</a>                    .build(),
+<a href=#131 id=131 data-nosnippet>131</a>                    .interface(<span class="string">"org.freedesktop.DBus.Properties"</span>)
+<a href=#132 id=132 data-nosnippet>132</a>                    .member(<span class="string">"PropertiesChanged"</span>)
+<a href=#133 id=133 data-nosnippet>133</a>                    .build()
+<a href=#134 id=134 data-nosnippet>134</a>                    .unwrap(),
 <a href=#135 id=135 data-nosnippet>135</a>            )
 <a href=#136 id=136 data-nosnippet>136</a>            .<span class="kw">await
 <a href=#137 id=137 data-nosnippet>137</a>            </span>.error(<span class="string">"Failed to add match"</span>)<span class="question-mark">?</span>;
@@ -140,10 +140,10 @@
 <a href=#140 id=140 data-nosnippet>140</a>                MatchRule::builder()
 <a href=#141 id=141 data-nosnippet>141</a>                    .msg_type(zbus::message::Type::Signal)
 <a href=#142 id=142 data-nosnippet>142</a>                    .path_namespace(<span class="string">"/org/freedesktop/NetworkManager/ActiveConnection"</span>)
-<a href=#143 id=143 data-nosnippet>143</a>                    .and_then(|x| x.interface(<span class="string">"org.freedesktop.DBus.Properties"</span>))
-<a href=#144 id=144 data-nosnippet>144</a>                    .and_then(|x| x.member(<span class="string">"PropertiesChanged"</span>))
-<a href=#145 id=145 data-nosnippet>145</a>                    .unwrap()
-<a href=#146 id=146 data-nosnippet>146</a>                    .build(),
+<a href=#143 id=143 data-nosnippet>143</a>                    .interface(<span class="string">"org.freedesktop.DBus.Properties"</span>)
+<a href=#144 id=144 data-nosnippet>144</a>                    .member(<span class="string">"PropertiesChanged"</span>)
+<a href=#145 id=145 data-nosnippet>145</a>                    .build()
+<a href=#146 id=146 data-nosnippet>146</a>                    .unwrap(),
 <a href=#147 id=147 data-nosnippet>147</a>            )
 <a href=#148 id=148 data-nosnippet>148</a>            .<span class="kw">await
 <a href=#149 id=149 data-nosnippet>149</a>            </span>.error(<span class="string">"Failed to add match"</span>)<span class="question-mark">?</span>;
@@ -152,10 +152,10 @@
 <a href=#152 id=152 data-nosnippet>152</a>                MatchRule::builder()
 <a href=#153 id=153 data-nosnippet>153</a>                    .msg_type(zbus::message::Type::Signal)
 <a href=#154 id=154 data-nosnippet>154</a>                    .path_namespace(<span class="string">"/org/freedesktop/NetworkManager/IP4Config"</span>)
-<a href=#155 id=155 data-nosnippet>155</a>                    .and_then(|x| x.interface(<span class="string">"org.freedesktop.DBus.Properties"</span>))
-<a href=#156 id=156 data-nosnippet>156</a>                    .and_then(|x| x.member(<span class="string">"PropertiesChanged"</span>))
-<a href=#157 id=157 data-nosnippet>157</a>                    .unwrap()
-<a href=#158 id=158 data-nosnippet>158</a>                    .build(),
+<a href=#155 id=155 data-nosnippet>155</a>                    .interface(<span class="string">"org.freedesktop.DBus.Properties"</span>)
+<a href=#156 id=156 data-nosnippet>156</a>                    .member(<span class="string">"PropertiesChanged"</span>)
+<a href=#157 id=157 data-nosnippet>157</a>                    .build()
+<a href=#158 id=158 data-nosnippet>158</a>                    .unwrap(),
 <a href=#159 id=159 data-nosnippet>159</a>            )
 <a href=#160 id=160 data-nosnippet>160</a>            .<span class="kw">await
 <a href=#161 id=161 data-nosnippet>161</a>            </span>.error(<span class="string">"Failed to add match"</span>)<span class="question-mark">?</span>;
