@@ -81,7 +81,7 @@ sunrise = "3.0"
 swayipc-async = "3.0.0"
 thiserror = "2.0"
 tokio-util = { version = "0.7", features = ["codec"] }
-toml = { version = "0.8", features = ["preserve_order"] }
+toml = { version = "1.2", features = ["preserve_order"] }
 unicode-segmentation = "1.10.1"
 unicode-width = "0.2"
 wayrs-client = { version = "1.0", features = ["tokio"] }
