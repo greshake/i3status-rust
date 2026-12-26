@@ -1,1 +1,1 @@
-window.SIDEBAR_ITEMS = {"enum":["Timezone"],"struct":["Config"]};
+window.SIDEBAR_ITEMS = {"enum":["Timezone","TimezoneSpec"],"struct":["Config"]};
