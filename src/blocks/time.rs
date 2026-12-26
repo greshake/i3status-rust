@@ -6,7 +6,7 @@
 //! -----------|--------|--------
 //! `format`   | [MultiFormat][MaybeMultiFormatConfig] string. See [chrono docs](https://docs.rs/chrono/0.3.0/chrono/format/strftime/index.html#specifiers) for all options. | `[" $icon $timestamp.datetime() "]`
 //! `interval` | Update interval in seconds | `10`
-//! `timezone` | A timezone specifier (e.g. "Europe/Lisbon") | Local timezone
+//! `timezone` | A timezone specifier (e.g. "Europe/Lisbon"), `"local"` for the system timezone, or a list of these to cycle through | `"local"`
 //!
 //! Placeholder   | Value                                       | Type     | Unit
 //! --------------|---------------------------------------------|----------|-----
@@ -29,6 +29,15 @@
 //! [block.format]
 //! full = " $icon $timestamp.datetime(f:'%a %Y-%m-%d %R %Z', l:fr_BE) "
 //! short = " $icon $timestamp.datetime(f:%R) "
+//! ```
+//!
+//! Cycle between the system timezone and others by clicking:
+//!
+//! ```toml
+//! [[block]]
+//! block = "time"
+//! timezone = ["local", "America/New_York", "Asia/Tokyo"]
+//! format = " $icon $timestamp.datetime(f:'%a %d/%m %R %Z') "
 //! ```
 //!
 //! # Non Gregorian calendars
@@ -64,14 +73,32 @@ pub struct Config {
     pub formats: MaybeMultiFormatConfig,
     #[default(10.into())]
     pub interval: Seconds,
-    pub timezone: Option<Timezone>,
+    pub timezone: Timezone,
 }
 
-#[derive(Deserialize, Debug, Clone)]
+#[derive(Deserialize, Debug, Clone, SmartDefault)]
 #[serde(untagged)]
 pub enum Timezone {
-    Timezone(Tz),
-    Timezones(Vec<Tz>),
+    Timezone(TimezoneSpec),
+    #[default]
+    Timezones(Vec<TimezoneSpec>),
+}
+
+#[derive(Deserialize, Debug, Clone, PartialEq)]
+pub enum TimezoneSpec {
+    #[serde(rename = "local")]
+    Local,
+    #[serde(untagged)]
+    Named(Tz),
+}
+
+impl TimezoneSpec {
+    fn tz(self) -> Option<Tz> {
+        match self {
+            Self::Local => None,
+            Self::Named(tz) => Some(tz),
+        }
+    }
 }
 
 pub(crate) fn prepare(config: &Config) -> Result<Arc<BlockPlan>> {
@@ -92,16 +119,13 @@ pub(crate) async fn run(config: &Config, api: &CommonApi, plan: &Arc<BlockPlan>)
     let mut formats = FormatRotation::new(plan)?;
 
     let timezones = match config.timezone.clone() {
-        Some(tzs) => match tzs {
-            Timezone::Timezone(tz) => vec![tz],
-            Timezone::Timezones(tzs) => tzs,
-        },
-        None => Vec::new(),
+        Timezone::Timezone(tz) => vec![tz],
+        Timezone::Timezones(tzs) => tzs,
     };
 
     let prev_step_length = timezones.len().saturating_sub(2);
 
-    let mut timezone_iter = timezones.iter().cycle();
+    let mut timezone_iter = timezones.into_iter().map(TimezoneSpec::tz).cycle();
 
     let mut timezone = timezone_iter.next();
 
@@ -120,7 +144,7 @@ pub(crate) async fn run(config: &Config, api: &CommonApi, plan: &Arc<BlockPlan>)
 
         widget.set_values(map! {
             "icon" => Value::icon(icons::TIME),
-            "timestamp" => Value::datetime(now, timezone.copied())
+            "timestamp" => Value::datetime(now, timezone.flatten())
         });
 
         api.set_widget(widget)?;
@@ -158,6 +182,35 @@ mod tests {
 
     fn config(toml_str: &str) -> Config {
         toml::from_str(toml_str).unwrap()
+    }
+
+    #[test]
+    fn timezone_list_accepts_local() {
+        let config = config(r#"timezone = ["local", "Asia/Tokyo"]"#);
+        let Timezone::Timezones(timezones) = config.timezone else {
+            panic!("expected a list of timezones");
+        };
+        assert_eq!(
+            timezones,
+            [
+                TimezoneSpec::Local,
+                TimezoneSpec::Named(chrono_tz::Asia::Tokyo)
+            ]
+        );
+    }
+
+    #[test]
+    fn single_timezone_accepts_local() {
+        let config = config(r#"timezone = "local""#);
+        assert!(matches!(
+            config.timezone,
+            Timezone::Timezone(TimezoneSpec::Local)
+        ));
+    }
+
+    #[test]
+    fn unknown_timezone_is_rejected() {
+        assert!(toml::from_str::<Config>(r#"timezone = ["Nowhere/Land"]"#).is_err());
     }
 
     #[test]
