@@ -73,17 +73,18 @@ pub struct Config {
     pub formats: MaybeMultiFormatConfig,
     #[default(10.into())]
     pub interval: Seconds,
-    pub timezone: Option<Timezone>,
+    pub timezone: Timezone,
 }
 
-#[derive(Deserialize, Debug, Clone)]
+#[derive(Deserialize, Debug, Clone, SmartDefault)]
 #[serde(untagged)]
 pub enum Timezone {
     Timezone(TimezoneSpec),
+    #[default]
     Timezones(Vec<TimezoneSpec>),
 }
 
-#[derive(Deserialize, Debug, Clone, Copy, PartialEq)]
+#[derive(Deserialize, Debug, Clone, PartialEq)]
 pub enum TimezoneSpec {
     #[serde(rename = "local")]
     Local,
@@ -118,16 +119,13 @@ pub(crate) async fn run(config: &Config, api: &CommonApi, plan: &Arc<BlockPlan>)
     let mut formats = FormatRotation::new(plan)?;
 
     let timezones = match config.timezone.clone() {
-        Some(tzs) => match tzs {
-            Timezone::Timezone(tz) => vec![tz],
-            Timezone::Timezones(tzs) => tzs,
-        },
-        None => Vec::new(),
+        Timezone::Timezone(tz) => vec![tz],
+        Timezone::Timezones(tzs) => tzs,
     };
 
     let prev_step_length = timezones.len().saturating_sub(2);
 
-    let mut timezone_iter = timezones.iter().cycle();
+    let mut timezone_iter = timezones.into_iter().map(TimezoneSpec::tz).cycle();
 
     let mut timezone = timezone_iter.next();
 
@@ -146,7 +144,7 @@ pub(crate) async fn run(config: &Config, api: &CommonApi, plan: &Arc<BlockPlan>)
 
         widget.set_values(map! {
             "icon" => Value::icon(icons::TIME),
-            "timestamp" => Value::datetime(now, timezone.and_then(|tz| tz.tz()))
+            "timestamp" => Value::datetime(now, timezone.flatten())
         });
 
         api.set_widget(widget)?;
@@ -189,7 +187,7 @@ mod tests {
     #[test]
     fn timezone_list_accepts_local() {
         let config = config(r#"timezone = ["local", "Asia/Tokyo"]"#);
-        let Some(Timezone::Timezones(timezones)) = config.timezone else {
+        let Timezone::Timezones(timezones) = config.timezone else {
             panic!("expected a list of timezones");
         };
         assert_eq!(
@@ -206,7 +204,7 @@ mod tests {
         let config = config(r#"timezone = "local""#);
         assert!(matches!(
             config.timezone,
-            Some(Timezone::Timezone(TimezoneSpec::Local))
+            Timezone::Timezone(TimezoneSpec::Local)
         ));
     }
 
