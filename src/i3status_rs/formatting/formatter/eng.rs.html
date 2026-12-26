@@ -175,7 +175,7 @@
 <a href=#175 id=175 data-nosnippet>175</a>                        digits = (val.max(<span class="number">1.</span>).log10().floor() + <span class="number">1.0</span>) <span class="kw">as </span>i32 + is_negative <span class="kw">as </span>i32;
 <a href=#176 id=176 data-nosnippet>176</a>
 <a href=#177 id=177 data-nosnippet>177</a>                        <span class="kw">match </span><span class="self">self</span>.width <span class="kw">as </span>i32 - digits {
-<a href=#178 id=178 data-nosnippet>178</a>                            i32::MIN..=<span class="number">0 </span>=&gt; <span class="macro">format!</span>(<span class="string">"{sign}{}"</span>, val),
+<a href=#178 id=178 data-nosnippet>178</a>                            i32::MIN..=<span class="number">0 </span>=&gt; <span class="macro">format!</span>(<span class="string">"{sign}{val:.0}"</span>),
 <a href=#179 id=179 data-nosnippet>179</a>                            <span class="number">1 </span>=&gt; <span class="macro">format!</span>(<span class="string">"{}{sign}{}"</span>, <span class="self">self</span>.pad_with, val <span class="kw">as </span>i64),
 <a href=#180 id=180 data-nosnippet>180</a>                            rest =&gt; <span class="macro">format!</span>(<span class="string">"{sign}{val:.*}"</span>, rest <span class="kw">as </span>usize - <span class="number">1</span>),
 <a href=#181 id=181 data-nosnippet>181</a>                        }
@@ -359,30 +359,58 @@
 <a href=#359 id=359 data-nosnippet>359</a>    }
 <a href=#360 id=360 data-nosnippet>360</a>
 <a href=#361 id=361 data-nosnippet>361</a>    <span class="attr">#[test]
-<a href=#362 id=362 data-nosnippet>362</a>    </span><span class="kw">fn </span>eng_range() {
+<a href=#362 id=362 data-nosnippet>362</a>    </span><span class="kw">fn </span>eng_less_than_one() {
 <a href=#363 id=363 data-nosnippet>363</a>        <span class="kw">let </span>config = SharedConfig::default();
-<a href=#364 id=364 data-nosnippet>364</a>        <span class="kw">let </span>fmt = new_formatter(
-<a href=#365 id=365 data-nosnippet>365</a>            <span class="string">"eng"</span>,
-<a href=#366 id=366 data-nosnippet>366</a>            <span class="kw-2">&amp;</span>[Arg {
-<a href=#367 id=367 data-nosnippet>367</a>                key: <span class="string">"range"</span>,
-<a href=#368 id=368 data-nosnippet>368</a>                val: <span class="prelude-val">Some</span>(<span class="string">"..10Gi"</span>),
-<a href=#369 id=369 data-nosnippet>369</a>            }],
-<a href=#370 id=370 data-nosnippet>370</a>        )
-<a href=#371 id=371 data-nosnippet>371</a>        .unwrap();
-<a href=#372 id=372 data-nosnippet>372</a>
-<a href=#373 id=373 data-nosnippet>373</a>        <span class="kw">let </span>val = Value::Number {
-<a href=#374 id=374 data-nosnippet>374</a>            val: <span class="number">100. </span>* <span class="number">1000. </span>* <span class="number">1000.</span>,
-<a href=#375 id=375 data-nosnippet>375</a>            unit: Unit::Bytes,
-<a href=#376 id=376 data-nosnippet>376</a>        };
-<a href=#377 id=377 data-nosnippet>377</a>        <span class="kw">let </span>result = fmt.format(<span class="kw-2">&amp;</span>val, <span class="kw-2">&amp;</span>config).unwrap();
-<a href=#378 id=378 data-nosnippet>378</a>        <span class="macro">assert_eq!</span>(result, <span class="string">"100MB"</span>);
-<a href=#379 id=379 data-nosnippet>379</a>
-<a href=#380 id=380 data-nosnippet>380</a>        <span class="kw">let </span>val = Value::Number {
-<a href=#381 id=381 data-nosnippet>381</a>            val: <span class="number">100. </span>* <span class="number">1000. </span>* <span class="number">1000. </span>* <span class="number">1000.</span>,
-<a href=#382 id=382 data-nosnippet>382</a>            unit: Unit::Bytes,
-<a href=#383 id=383 data-nosnippet>383</a>        };
-<a href=#384 id=384 data-nosnippet>384</a>        <span class="kw">let </span>result = fmt.format(<span class="kw-2">&amp;</span>val, <span class="kw-2">&amp;</span>config);
-<a href=#385 id=385 data-nosnippet>385</a>        <span class="macro">assert!</span>(result.is_err());
-<a href=#386 id=386 data-nosnippet>386</a>    }
-<a href=#387 id=387 data-nosnippet>387</a>}
+<a href=#364 id=364 data-nosnippet>364</a>
+<a href=#365 id=365 data-nosnippet>365</a>        <span class="kw">let </span>fmt = <span class="macro">new_fmt!</span>(eng).unwrap();
+<a href=#366 id=366 data-nosnippet>366</a>        <span class="kw">for </span>(val, unit, expected) <span class="kw">in </span>[
+<a href=#367 id=367 data-nosnippet>367</a>            (<span class="number">0.3</span>, Unit::Watts, <span class="string">"300mW"</span>),
+<a href=#368 id=368 data-nosnippet>368</a>            (<span class="number">0.049</span>, Unit::Watts, <span class="string">"49mW"</span>),
+<a href=#369 id=369 data-nosnippet>369</a>            (-<span class="number">0.25</span>, Unit::Watts, <span class="string">"-250mW"</span>),
+<a href=#370 id=370 data-nosnippet>370</a>            (<span class="number">0.025</span>, Unit::Seconds, <span class="string">"25ms"</span>),
+<a href=#371 id=371 data-nosnippet>371</a>            (<span class="number">0.0123</span>, Unit::Seconds, <span class="string">"12ms"</span>),
+<a href=#372 id=372 data-nosnippet>372</a>            (<span class="number">0.000_031</span>, Unit::Seconds, <span class="string">"31us"</span>),
+<a href=#373 id=373 data-nosnippet>373</a>        ] {
+<a href=#374 id=374 data-nosnippet>374</a>            <span class="kw">let </span>result = fmt.format(<span class="kw-2">&amp;</span>Value::Number { val, unit }, <span class="kw-2">&amp;</span>config).unwrap();
+<a href=#375 id=375 data-nosnippet>375</a>            <span class="macro">assert_eq!</span>(result, expected);
+<a href=#376 id=376 data-nosnippet>376</a>        }
+<a href=#377 id=377 data-nosnippet>377</a>
+<a href=#378 id=378 data-nosnippet>378</a>        <span class="kw">let </span>fmt = <span class="macro">new_fmt!</span>(eng, w: <span class="number">3</span>).unwrap();
+<a href=#379 id=379 data-nosnippet>379</a>        <span class="kw">for </span>(val, unit, expected) <span class="kw">in </span>[
+<a href=#380 id=380 data-nosnippet>380</a>            (<span class="number">0.3</span>, Unit::Watts, <span class="string">"300mW"</span>),
+<a href=#381 id=381 data-nosnippet>381</a>            (<span class="number">0.0025</span>, Unit::Seconds, <span class="string">"2.5ms"</span>),
+<a href=#382 id=382 data-nosnippet>382</a>            (<span class="number">0.025</span>, Unit::Seconds, <span class="string">" 25ms"</span>),
+<a href=#383 id=383 data-nosnippet>383</a>        ] {
+<a href=#384 id=384 data-nosnippet>384</a>            <span class="kw">let </span>result = fmt.format(<span class="kw-2">&amp;</span>Value::Number { val, unit }, <span class="kw-2">&amp;</span>config).unwrap();
+<a href=#385 id=385 data-nosnippet>385</a>            <span class="macro">assert_eq!</span>(result, expected);
+<a href=#386 id=386 data-nosnippet>386</a>        }
+<a href=#387 id=387 data-nosnippet>387</a>    }
+<a href=#388 id=388 data-nosnippet>388</a>
+<a href=#389 id=389 data-nosnippet>389</a>    <span class="attr">#[test]
+<a href=#390 id=390 data-nosnippet>390</a>    </span><span class="kw">fn </span>eng_range() {
+<a href=#391 id=391 data-nosnippet>391</a>        <span class="kw">let </span>config = SharedConfig::default();
+<a href=#392 id=392 data-nosnippet>392</a>        <span class="kw">let </span>fmt = new_formatter(
+<a href=#393 id=393 data-nosnippet>393</a>            <span class="string">"eng"</span>,
+<a href=#394 id=394 data-nosnippet>394</a>            <span class="kw-2">&amp;</span>[Arg {
+<a href=#395 id=395 data-nosnippet>395</a>                key: <span class="string">"range"</span>,
+<a href=#396 id=396 data-nosnippet>396</a>                val: <span class="prelude-val">Some</span>(<span class="string">"..10Gi"</span>),
+<a href=#397 id=397 data-nosnippet>397</a>            }],
+<a href=#398 id=398 data-nosnippet>398</a>        )
+<a href=#399 id=399 data-nosnippet>399</a>        .unwrap();
+<a href=#400 id=400 data-nosnippet>400</a>
+<a href=#401 id=401 data-nosnippet>401</a>        <span class="kw">let </span>val = Value::Number {
+<a href=#402 id=402 data-nosnippet>402</a>            val: <span class="number">100. </span>* <span class="number">1000. </span>* <span class="number">1000.</span>,
+<a href=#403 id=403 data-nosnippet>403</a>            unit: Unit::Bytes,
+<a href=#404 id=404 data-nosnippet>404</a>        };
+<a href=#405 id=405 data-nosnippet>405</a>        <span class="kw">let </span>result = fmt.format(<span class="kw-2">&amp;</span>val, <span class="kw-2">&amp;</span>config).unwrap();
+<a href=#406 id=406 data-nosnippet>406</a>        <span class="macro">assert_eq!</span>(result, <span class="string">"100MB"</span>);
+<a href=#407 id=407 data-nosnippet>407</a>
+<a href=#408 id=408 data-nosnippet>408</a>        <span class="kw">let </span>val = Value::Number {
+<a href=#409 id=409 data-nosnippet>409</a>            val: <span class="number">100. </span>* <span class="number">1000. </span>* <span class="number">1000. </span>* <span class="number">1000.</span>,
+<a href=#410 id=410 data-nosnippet>410</a>            unit: Unit::Bytes,
+<a href=#411 id=411 data-nosnippet>411</a>        };
+<a href=#412 id=412 data-nosnippet>412</a>        <span class="kw">let </span>result = fmt.format(<span class="kw-2">&amp;</span>val, <span class="kw-2">&amp;</span>config);
+<a href=#413 id=413 data-nosnippet>413</a>        <span class="macro">assert!</span>(result.is_err());
+<a href=#414 id=414 data-nosnippet>414</a>    }
+<a href=#415 id=415 data-nosnippet>415</a>}
 </code></pre></div></section></main></body></html>
