@@ -175,7 +175,7 @@ impl Formatter for EngFormatter {
                         digits = (val.max(1.).log10().floor() + 1.0) as i32 + is_negative as i32;
 
                         match self.width as i32 - digits {
-                            i32::MIN..=0 => format!("{sign}{}", val),
+                            i32::MIN..=0 => format!("{sign}{val:.0}"),
                             1 => format!("{}{sign}{}", self.pad_with, val as i64),
                             rest => format!("{sign}{val:.*}", rest as usize - 1),
                         }
@@ -356,6 +356,34 @@ mod tests {
         let fmt = new_fmt!(eng, w: 2, p: Mi).unwrap();
         let result = fmt.format(&val, &config).unwrap();
         assert_eq!(result, "15GiB");
+    }
+
+    #[test]
+    fn eng_less_than_one() {
+        let config = SharedConfig::default();
+
+        let fmt = new_fmt!(eng).unwrap();
+        for (val, unit, expected) in [
+            (0.3, Unit::Watts, "300mW"),
+            (0.049, Unit::Watts, "49mW"),
+            (-0.25, Unit::Watts, "-250mW"),
+            (0.025, Unit::Seconds, "25ms"),
+            (0.0123, Unit::Seconds, "12ms"),
+            (0.000_031, Unit::Seconds, "31us"),
+        ] {
+            let result = fmt.format(&Value::Number { val, unit }, &config).unwrap();
+            assert_eq!(result, expected);
+        }
+
+        let fmt = new_fmt!(eng, w: 3).unwrap();
+        for (val, unit, expected) in [
+            (0.3, Unit::Watts, "300mW"),
+            (0.0025, Unit::Seconds, "2.5ms"),
+            (0.025, Unit::Seconds, " 25ms"),
+        ] {
+            let result = fmt.format(&Value::Number { val, unit }, &config).unwrap();
+            assert_eq!(result, expected);
+        }
     }
 
     #[test]

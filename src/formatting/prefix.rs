@@ -93,7 +93,11 @@ impl Prefix {
             } else {
                 let round_up_to = -(number.log10().ceil() as i32);
                 let m = 10f64.powi(round_up_to);
-                number = (number * m).round() / m;
+                let rounded = (number * m).round() / m;
+                // Zero has no order of magnitude, so keep the number if it was rounded down
+                if rounded != 0.0 {
+                    number = rounded;
+                }
             }
             match number.log10().div_euclid(3.) as i32 {
                 i32::MIN..=-3 => Prefix::Nano,
@@ -297,6 +301,21 @@ mod tests {
         assert_eq!(Prefix::eng(9_999_999_999_999.9), Prefix::Tera);
         assert_eq!(Prefix::eng(99_999_999_999_999.9), Prefix::Tera);
         assert_eq!(Prefix::eng(999_999_999_999_999.9), Prefix::Tera);
+    }
+
+    #[test]
+    fn eng_round_down() {
+        assert_eq!(Prefix::eng(0.000_000_000_12), Prefix::Nano);
+        assert_eq!(Prefix::eng(0.000_000_012), Prefix::Nano);
+        assert_eq!(Prefix::eng(0.000_000_25), Prefix::Nano);
+        assert_eq!(Prefix::eng(0.000_001_2), Prefix::Micro);
+        assert_eq!(Prefix::eng(0.000_025), Prefix::Micro);
+        assert_eq!(Prefix::eng(0.000_49), Prefix::Micro);
+        assert_eq!(Prefix::eng(0.001_2), Prefix::Milli);
+        assert_eq!(Prefix::eng(0.025), Prefix::Milli);
+        assert_eq!(Prefix::eng(0.49), Prefix::Milli);
+        assert_eq!(Prefix::eng(-0.25), Prefix::Milli);
+        assert_eq!(Prefix::eng(1.2), Prefix::One);
     }
 
     #[test]
