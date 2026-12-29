@@ -21,6 +21,7 @@
 //! `format` | A [MultiFormat][MaybeMultiFormatConfig] string to customise the output of this block. See below for available placeholders. | <code>[\" $icon {$combo.str(max_w:25,rot_interval:0.5) $play \|}\"]</code>
 //! `player` | Name(s) of the music player(s) MPRIS interface. This can be either a music player name or an array of music player names. Run <code>busctl \--user list \| grep \"org.mpris.MediaPlayer2.\" \| cut -d\' \' -f1</code> and the name is the part after "org.mpris.MediaPlayer2.". | `None`
 //! `interface_name_exclude` | A list of regex patterns for player MPRIS interface names to ignore. | `["playerctld"]`
+//! `stopped_state` | Widget [state][State] when the player reports stopped playback. Paused players stay idle. | [`State::Idle`]
 //! `separator` | String to insert between artist and title. | `" - "`
 //! `seek_step_secs` | Positive number of seconds to seek forward/backward when scrolling on the bar. Does not need to be an integer. | `1`
 //! `seek_forward_step_secs` | Positive number of seconds to seek forward when scrolling on the bar. Does not need to be an integer. | `seek_step_secs`
@@ -40,6 +41,7 @@
 //! `player`      | Name of the current player (taken from the last part of its MPRIS bus name) | Text
 //! `avail`       | Total number of players available to switch between | Number
 //! `cur`         | The current player index of the available players | Number
+//! `stopped`     | Present only when the current player reports `Stopped` | Flag
 //! `play`        | Play/Pause button | Clickable icon
 //! `next`        | Next button | Clickable icon
 //! `prev`        | Previous button | Clickable icon
@@ -67,6 +69,15 @@
 //! `prev_format`  | -
 //!
 //! # Examples
+//!
+//! Give a stopped player a different color and hide the last track title until playback resumes:
+//!
+//! ```toml
+//! [[block]]
+//! block = "music"
+//! stopped_state = "Warning"
+//! format = " $icon {$stopped{Stopped}|$combo|} {$play|} "
+//! ```
 //!
 //! Show the currently playing song on Spotify only, with play & next buttons and limit the width
 //! to 20 characters:
@@ -171,6 +182,7 @@ pub struct Config {
     pub interface_name_exclude: Vec<String>,
     #[default(" - ".into())]
     pub separator: String,
+    pub stopped_state: State,
     #[default(1.into())]
     pub seek_step_secs: Seconds<false>,
     pub seek_forward_step_secs: Option<Seconds<false>>,
@@ -318,11 +330,7 @@ pub(crate) async fn run(config: &Config, api: &CommonApi, plan: &Arc<BlockPlan>)
         let player = cur_player.map(|c| players.get_mut(c).unwrap());
         match player {
             Some(player) => {
-                let mut values = map! {
-                    "icon" => Value::icon(icons::MUSIC),
-                    "next" => Value::icon(icons::MUSIC_NEXT).with_instance(NEXT_BTN),
-                    "prev" => Value::icon(icons::MUSIC_PREV).with_instance(PREV_BTN),
-                };
+                let (state, mut values) = playback_controls(player.status, config.stopped_state);
                 values.insert("avail".into(), Value::number(avail));
                 values.insert("cur".into(), Value::number(cur_player.unwrap() + 1));
                 values.insert(
@@ -332,14 +340,6 @@ pub(crate) async fn run(config: &Config, api: &CommonApi, plan: &Arc<BlockPlan>)
                             .unwrap()
                             .into(),
                     ),
-                );
-                let (state, play_icon) = match player.status {
-                    Some(PlaybackStatus::Playing) => (State::Info, icons::MUSIC_PAUSE),
-                    _ => (State::Idle, icons::MUSIC_PLAY),
-                };
-                values.insert(
-                    "play".into(),
-                    Value::icon(play_icon).with_instance(PLAY_PAUSE_BTN),
                 );
                 if let Some(url) = &player.metadata.url {
                     values.insert("url".into(), Value::text(url.clone()));
@@ -664,6 +664,27 @@ impl PlaybackStatus {
     }
 }
 
+fn playback_controls(status: Option<PlaybackStatus>, stopped_state: State) -> (State, Values) {
+    let mut values = map! {
+        "icon" => Value::icon(icons::MUSIC),
+        "next" => Value::icon(icons::MUSIC_NEXT).with_instance(NEXT_BTN),
+        "prev" => Value::icon(icons::MUSIC_PREV).with_instance(PREV_BTN),
+    };
+    let (state, play_icon) = match status {
+        Some(PlaybackStatus::Playing) => (State::Info, icons::MUSIC_PAUSE),
+        Some(PlaybackStatus::Stopped) => {
+            values.insert("stopped".into(), Value::flag());
+            (stopped_state, icons::MUSIC_PLAY)
+        }
+        _ => (State::Idle, icons::MUSIC_PLAY),
+    };
+    values.insert(
+        "play".into(),
+        Value::icon(play_icon).with_instance(PLAY_PAUSE_BTN),
+    );
+    (state, values)
+}
+
 fn extract_player_name(full_name: &str) -> Option<&str> {
     const NAME_PREFIX: &str = "org.mpris.MediaPlayer2.";
     full_name
@@ -685,6 +706,36 @@ fn player_matches(full_name: &str, preferred_players: &[String], exclude_regex: 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn stopped_playback_is_idle_by_default() {
+        let (state, values) = playback_controls(
+            Some(PlaybackStatus::Stopped),
+            Config::default().stopped_state,
+        );
+        assert_eq!(state, State::Idle);
+        assert!(values.contains_key("stopped"));
+    }
+
+    #[test]
+    fn stopped_playback_can_have_its_own_color_and_label() {
+        let config: Config = toml::from_str(r#"stopped_state = "Warning""#).unwrap();
+        let format: crate::formatting::Format = "{$stopped{Stopped}|$combo}".parse().unwrap();
+        for (status, expected_state, expected_text) in [
+            (Some(PlaybackStatus::Playing), State::Info, "Title"),
+            (Some(PlaybackStatus::Paused), State::Idle, "Title"),
+            (Some(PlaybackStatus::Stopped), State::Warning, "Stopped"),
+            (None, State::Idle, "Title"),
+        ] {
+            let (state, mut values) = playback_controls(status, config.stopped_state);
+            assert_eq!(state, expected_state);
+            values.insert("combo".into(), Value::text("Title".into()));
+            let (full, _) = format
+                .render(&values, &crate::config::SharedConfig::default())
+                .unwrap();
+            assert_eq!(full[0].text, expected_text);
+        }
+    }
 
     #[test]
     fn extract_player_name_test() {
