@@ -18,7 +18,7 @@ pub struct I3BarEvent {
 }
 
 fn unprocessed_events_stream(invert_scrolling: bool) -> BoxedStream<I3BarEvent> {
-    // Avoid spawning a blocking therad (why doesn't tokio do this too?)
+    // Avoid spawning a blocking thread (why doesn't tokio do this too?)
     // This should be safe given that this function is called only once
     let stdin = unsafe { File::from_raw_fd(0) };
     let lines = BufReader::new(stdin).lines();

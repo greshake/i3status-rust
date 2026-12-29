@@ -4,7 +4,7 @@
 
 repos:
   - repo: https://github.com/pre-commit/pre-commit-hooks
-    rev: v4.5.0
+    rev: v6.0.0
     hooks:
     - id: check-toml
       stages: [pre-commit]
@@ -36,7 +36,7 @@ repos:
   # typos is corrections based
   # Corrections: Known misspellings that map to their corresponding dictionary word
   - repo: https://github.com/crate-ci/typos
-    rev: v1.18.2
+    rev: v1.53.0
     hooks:
     - id: typos
       pass_filenames: false

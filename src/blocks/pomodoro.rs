@@ -351,7 +351,7 @@ pub(crate) async fn run(config: &Config, api: &CommonApi, plan: &Arc<BlockPlan>)
     };
 
     loop {
-        // Send collaped block
+        // Send collapsed block
         block.state = PomodoroState::Idle;
         block.set_text(Values::default()).await?;
 
