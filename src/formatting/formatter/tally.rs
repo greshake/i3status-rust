@@ -169,7 +169,7 @@ mod tests {
                     if val == 0.0 {
                         continue;
                     }
-                    // Contcat characters, excluding leading 〇
+                    // Concat characters, excluding leading 〇
                     let expected = String::from_iter(
                         [hundreds_char, tens_char, ones_char, '\u{20E5}']
                             .into_iter()
@@ -220,7 +220,7 @@ mod tests {
                     if val == 0.0 {
                         continue;
                     }
-                    // Contcat characters, excluding leading 〇
+                    // Concat characters, excluding leading 〇
                     let expected = String::from_iter(
                         [hundreds_char, tens_char, ones_char]
                             .into_iter()
