@@ -18,7 +18,7 @@
 <a href=#18 id=18 data-nosnippet>18</a>}
 <a href=#19 id=19 data-nosnippet>19</a>
 <a href=#20 id=20 data-nosnippet>20</a><span class="kw">fn </span>unprocessed_events_stream(invert_scrolling: bool) -&gt; BoxedStream&lt;I3BarEvent&gt; {
-<a href=#21 id=21 data-nosnippet>21</a>    <span class="comment">// Avoid spawning a blocking therad (why doesn't tokio do this too?)
+<a href=#21 id=21 data-nosnippet>21</a>    <span class="comment">// Avoid spawning a blocking thread (why doesn't tokio do this too?)
 <a href=#22 id=22 data-nosnippet>22</a>    // This should be safe given that this function is called only once
 <a href=#23 id=23 data-nosnippet>23</a>    </span><span class="kw">let </span>stdin = <span class="kw">unsafe </span>{ File::from_raw_fd(<span class="number">0</span>) };
 <a href=#24 id=24 data-nosnippet>24</a>    <span class="kw">let </span>lines = BufReader::new(stdin).lines();
