@@ -23,7 +23,10 @@ use serde::Deserialize;
 use std::collections::HashMap;
 use zbus::{self, ObjectPath, OwnedVariant, Type, Variant};
 
+type MetadataMap = HashMap<String, OwnedVariant>;
+
 #[derive(Debug, Clone, Type, Deserialize)]
+#[serde(from = "MetadataMap")]
 #[zbus(signature = "a{sv}")]
 pub struct PlayerMetadata {
     pub title: Option<String>,
@@ -32,11 +35,15 @@ pub struct PlayerMetadata {
 }
 
 impl TryFrom<OwnedVariant> for PlayerMetadata {
-    type Error = <HashMap<String, OwnedVariant> as TryFrom<OwnedVariant>>::Error;
+    type Error = <MetadataMap as TryFrom<OwnedVariant>>::Error;
 
     fn try_from(value: OwnedVariant) -> Result<Self, Self::Error> {
-        let map = HashMap::<String, OwnedVariant>::try_from(value)?;
+        MetadataMap::try_from(value).map(Self::from)
+    }
+}
 
+impl From<MetadataMap> for PlayerMetadata {
+    fn from(map: MetadataMap) -> Self {
         let val_to_string = |val: &Variant| {
             val.downcast_ref::<&str>()
                 .ok()
@@ -53,7 +60,7 @@ impl TryFrom<OwnedVariant> for PlayerMetadata {
 
         let url = map.get("xesam:url").and_then(|val| val_to_string(val));
 
-        Ok(Self { title, artist, url })
+        Self { title, artist, url }
     }
 }
 
@@ -148,4 +155,29 @@ pub(super) trait Player {
     fn volume(&self) -> zbus::Result<f64>;
     #[zbus(property)]
     fn set_volume(&self, value: f64) -> zbus::Result<()>;
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use zbus::wire::{LE, serialized::Context, to_bytes};
+
+    #[test]
+    fn initial_metadata_matches_property_changes() {
+        let properties = HashMap::from([
+            ("xesam:title", Variant::from("Title")),
+            ("xesam:artist", Variant::from(vec!["First", "Second"])),
+            ("xesam:url", Variant::from("file:///example.ogg")),
+            ("mpris:length", Variant::from(42_i64)),
+        ]);
+        let data = to_bytes(Context::new(LE, 0), &properties).unwrap();
+        let (initial, _) = data.deserialize::<PlayerMetadata>().unwrap();
+        let changed = PlayerMetadata::try_from(OwnedVariant::from(properties)).unwrap();
+
+        for metadata in [initial, changed] {
+            assert_eq!(metadata.title.as_deref(), Some("Title"));
+            assert_eq!(metadata.artist.as_deref(), Some("First"));
+            assert_eq!(metadata.url.as_deref(), Some("file:///example.ogg"));
+        }
+    }
 }
