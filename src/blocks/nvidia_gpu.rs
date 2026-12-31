@@ -19,7 +19,7 @@
 //! Key | Values | Default
 //! ----|--------|--------
 //! `gpu_id` | GPU id in system. | `0`
-//! `format` | A string to customise the output of this block. See below for available placeholders. | `" $icon $utilization $vram_used $temperature "`
+//! `format` | A string to customise the output of this block. See below for available placeholders. | `" $icon $utilization $vram_used{ $temperature\|} "`
 //! `interval` | Update interval in seconds. | `1`
 //! `idle` | Maximum temperature, below which state is set to idle | `50`
 //! `good` | Maximum temperature, below which state is set to good | `70`
@@ -39,6 +39,8 @@
 //! `fan_speed`   | Number | Percents
 //! `clocks`      | Number | Hertz
 //! `power`       | Number | Watts
+//!
+//! `temperature` is absent if the GPU does not report it.
 //!
 //! `memory` has been deprecated in favor of `vram_used` and `vram_total`.
 //!
@@ -106,7 +108,7 @@ pub(crate) fn prepare(config: &Config) -> Result<Arc<BlockPlan>> {
             "main",
             config
                 .format
-                .with_default(" $icon $utilization $vram_used $temperature ")?,
+                .with_default(" $icon $utilization $vram_used{ $temperature|} ")?,
         )
         .icon("icon", IconChoices::one(icons::GPU)),
     ])
@@ -148,11 +150,12 @@ pub(crate) async fn run(config: &Config, api: &CommonApi, plan: &Arc<BlockPlan>)
         let mut widget = output_main.new_widget();
 
         widget.state = match info.temperature {
-            t if t <= config.idle => State::Idle,
-            t if t <= config.good => State::Good,
-            t if t <= config.info => State::Info,
-            t if t <= config.warning => State::Warning,
-            _ => State::Critical,
+            None => State::Idle,
+            Some(t) if t <= config.idle.into() => State::Idle,
+            Some(t) if t <= config.good.into() => State::Good,
+            Some(t) if t <= config.info.into() => State::Info,
+            Some(t) if t <= config.warning.into() => State::Warning,
+            Some(_) => State::Critical,
         };
 
         widget.set_values(map! {
@@ -163,7 +166,7 @@ pub(crate) async fn run(config: &Config, api: &CommonApi, plan: &Arc<BlockPlan>)
             "vram_total" => Value::bytes(info.mem_total),
             "vram_used" => Value::bytes(info.mem_used),
             "vram_used_percents" => Value::percents(info.mem_used / info.mem_total * 100.0),
-            "temperature" => Value::degrees_c(info.temperature),
+            [if let Some(t) = info.temperature] "temperature" => Value::degrees_c(t),
             "fan_speed" => Value::percents(info.fan_speed).with_instance(FAN_BTN).underline(fan_controlled).italic(fan_controlled),
             "clocks" => Value::hertz(info.clocks),
             "power" => Value::watts(info.power_draw),
@@ -204,13 +207,13 @@ pub(crate) async fn run(config: &Config, api: &CommonApi, plan: &Arc<BlockPlan>)
 #[derive(Debug)]
 struct GpuInfo {
     name: String,
-    mem_total: f64,   // bytes
-    mem_used: f64,    // bytes
-    utilization: f64, // percents
-    temperature: u32, // degrees
-    fan_speed: u32,   // percents
-    clocks: f64,      // hertz
-    power_draw: f64,  // watts
+    mem_total: f64,           // bytes
+    mem_used: f64,            // bytes
+    utilization: f64,         // percents
+    temperature: Option<f64>, // degrees
+    fan_speed: u32,           // percents
+    clocks: f64,              // hertz
+    power_draw: f64,          // watts
 }
 
 impl GpuInfo {
@@ -235,27 +238,26 @@ impl FromStr for GpuInfo {
     type Err = Error;
 
     fn from_str(s: &str) -> Result<Self, Self::Err> {
-        macro_rules! parse {
-            ($s:ident -> $($part:ident : $t:ident $(* $mul:expr)?),*) => {{
-                let mut parts = $s.trim().split(", ");
-                let info = GpuInfo {
-                    $(
-                    $part: {
-                        let $part = parts
-                            .next()
-                            .error(concat!("missing property: ", stringify!($part)))?
-                            .parse::<$t>()
-                            .unwrap_or_default();
-                        $(let $part = $part * $mul;)?
-                        $part
-                    },
-                    )*
-                };
-                Ok(info)
-            }}
-        }
+        let mut parts = s.trim().split(", ");
+        let mut next = |property: &str| {
+            parts
+                .next()
+                .or_error(|| format!("missing property: {property}"))
+        };
+        let number = |s: &str| s.parse::<f64>().ok();
+
         // `memory` and `clocks` are initially in MiB and MHz, parse them accordingly
-        parse!(s -> name: String, mem_total: f64 * 1024.0 * 1024.0, utilization: f64, mem_used: f64 * 1024.0 * 1024.0, temperature: u32, fan_speed: u32, clocks: f64 * 1e6, power_draw: f64)
+        Ok(GpuInfo {
+            name: next("name")?.to_string(),
+            mem_total: number(next("mem_total")?).unwrap_or_default() * 1024.0 * 1024.0,
+            utilization: number(next("utilization")?).unwrap_or_default(),
+            mem_used: number(next("mem_used")?).unwrap_or_default() * 1024.0 * 1024.0,
+            // Some drivers report decimals, such as "49.28"
+            temperature: number(next("temperature")?),
+            fan_speed: number(next("fan_speed")?).unwrap_or_default().round() as u32,
+            clocks: number(next("clocks")?).unwrap_or_default() * 1e6,
+            power_draw: number(next("power_draw")?).unwrap_or_default(),
+        })
     }
 }
 
@@ -310,5 +312,35 @@ mod tests {
         let main = plan.output("main").unwrap();
         assert!(main.format().contains_key("fan_speed"));
         assert!(!main.format().contains_key("utilization"));
+    }
+
+    #[test]
+    fn parses_decimal_temperature_and_unavailable_fan() {
+        let info: GpuInfo = "NVIDIA GeForce GTX 1660 Ti, 6144, 0, 6, 49.28, [N/A], 300, 3.26"
+            .parse()
+            .unwrap();
+        assert_eq!(info.temperature, Some(49.28));
+        assert_eq!(info.fan_speed, 0);
+        assert_eq!(info.clocks, 300e6);
+    }
+
+    #[test]
+    fn parses_integer_temperature_and_fan_speed() {
+        let info: GpuInfo = "GeForce GT 1030, 2048, 12, 512, 49, 35, 1200, 20.5"
+            .parse()
+            .unwrap();
+        assert_eq!(info.temperature, Some(49.0));
+        assert_eq!(info.fan_speed, 35);
+    }
+
+    #[test]
+    fn unavailable_temperature_is_not_zero() {
+        let info: GpuInfo = "GPU, 2048, 12, 512, [N/A], 35, 1200, 20.5".parse().unwrap();
+        assert_eq!(info.temperature, None);
+    }
+
+    #[test]
+    fn missing_property_is_an_error() {
+        assert!("GPU, 2048, 12".parse::<GpuInfo>().is_err());
     }
 }
