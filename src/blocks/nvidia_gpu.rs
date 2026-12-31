@@ -8,10 +8,10 @@
 //! a fan speed setting mode. In this mode you can scroll the mouse wheel over the block to change
 //! the fan speeds, and left click to exit the mode.
 //!
-//! Requires `nvidia-smi` for displaying info and `nvidia_settings` for setting fan speed.
+//! Requires NVML for displaying info and `nvidia_settings` for setting fan speed.
 //!
-//! On laptops with switchable graphics, `nvidia-smi` powers on the dedicated GPU every time it
-//! runs, which keeps the GPU awake and raises power consumption. Increase `interval` or avoid this
+//! On laptops with switchable graphics, this block powers on the dedicated GPU every time it
+//! updates, which keeps the GPU awake and raises power consumption. Increase `interval` or avoid this
 //! block if that matters on battery.
 //!
 //! # Configuration
@@ -69,18 +69,15 @@
 //! # TODO
 //! - Provide a `mappings` option similar to `keyboard_layout`'s  to map GPU names to labels?
 
-use std::process::Stdio;
-use std::str::FromStr;
-
-use tokio::io::{BufReader, Lines};
+use nvml_wrapper::enum_wrappers::device::{Clock, TemperatureSensor};
+use nvml_wrapper::{Device, Nvml};
 use tokio::process::Command;
 
 const MEM_BTN: &str = "mem_btn";
 const FAN_BTN: &str = "fan_btn";
-const QUERY: &str = "--query-gpu=name,memory.total,utilization.gpu,memory.used,temperature.gpu,fan.speed,clocks.current.graphics,power.draw,";
-const FORMAT: &str = "--format=csv,noheader,nounits";
 
 use super::prelude::*;
+use crate::formatting::Format;
 
 #[derive(Deserialize, Debug, SmartDefault)]
 #[serde(deny_unknown_fields, default)]
@@ -123,24 +120,14 @@ pub(crate) async fn run(config: &Config, api: &CommonApi, plan: &Arc<BlockPlan>)
 
     let output_main = plan.output("main")?;
 
-    // Run `nvidia-smi` command
-    let mut child = Command::new("nvidia-smi")
-        .args([
-            "-l",
-            &config.interval.seconds().to_string(),
-            "-i",
-            &config.gpu_id.to_string(),
-            QUERY,
-            FORMAT,
-        ])
-        .stdout(Stdio::piped())
-        .kill_on_drop(true)
-        .spawn()
-        .error("Failed to execute nvidia-smi")?;
-    let mut reader = BufReader::new(child.stdout.take().unwrap()).lines();
+    let nvml = Nvml::init().error("Failed to load NVML")?;
+    let gpu = nvml
+        .device_by_index(config.gpu_id as u32)
+        .error("Failed to find GPU")?;
+    let mut timer = config.interval.timer();
 
     // Read the initial info
-    let mut info = GpuInfo::from_reader(&mut reader).await?;
+    let mut info = read_info(&gpu, output_main.format())?;
     let mut show_mem_total = false;
     let mut fan_controlled = false;
 
@@ -172,13 +159,7 @@ pub(crate) async fn run(config: &Config, api: &CommonApi, plan: &Arc<BlockPlan>)
         api.set_widget(widget)?;
 
         select! {
-            new_info = GpuInfo::from_reader(&mut reader) => {
-                info = new_info?;
-            }
-            code = child.wait() => {
-                let code = code.error("failed to check nvidia-smi exit code")?;
-                return Err(Error::new(format!("nvidia-smi exited with code {code}")));
-            }
+            _ = timer.tick() => info = read_info(&gpu, output_main.format())?,
             Some(action) = actions.recv() => match action.as_ref() {
                 "toggle_mem_total" => {
                     show_mem_total = !show_mem_total;
@@ -201,7 +182,7 @@ pub(crate) async fn run(config: &Config, api: &CommonApi, plan: &Arc<BlockPlan>)
     }
 }
 
-#[derive(Debug)]
+#[derive(Debug, Default)]
 struct GpuInfo {
     name: String,
     mem_total: f64,   // bytes
@@ -213,50 +194,28 @@ struct GpuInfo {
     power_draw: f64,  // watts
 }
 
-impl GpuInfo {
-    /// Read a line from provided reader and parse it
-    ///
-    /// # Cancel safety
-    ///
-    /// This method should be cancellation safe, because it has only one `.await` and it is on `next_line`, which is cancellation safe.
-    async fn from_reader<B: AsyncBufRead + Unpin>(reader: &mut Lines<B>) -> Result<Self> {
-        const ERR_MSG: &str = "failed to read from nvidia-smi";
-        reader
-            .next_line()
-            .await
-            .error(ERR_MSG)?
-            .error(ERR_MSG)?
-            .parse::<GpuInfo>()
-            .error("failed to parse nvidia-smi output")
+fn read_info(gpu: &Device, format: &Format) -> Result<GpuInfo> {
+    let memory = gpu.memory_info().error("Failed to read GPU memory")?;
+    let mut info = GpuInfo {
+        name: gpu.name().unwrap_or_default(),
+        mem_total: memory.total as f64,
+        mem_used: memory.used as f64,
+        temperature: gpu.temperature(TemperatureSensor::Gpu).unwrap_or_default(),
+        // Used by the fan actions, even if not in `format`
+        fan_speed: gpu.fan_speed(0).unwrap_or_default(),
+        ..GpuInfo::default()
+    };
+    // These calls are slow and block other programs, so skip unused ones
+    if format.contains_key("utilization") {
+        info.utilization = gpu.utilization_rates().map_or(0.0, |u| u.gpu.into());
     }
-}
-
-impl FromStr for GpuInfo {
-    type Err = Error;
-
-    fn from_str(s: &str) -> Result<Self, Self::Err> {
-        macro_rules! parse {
-            ($s:ident -> $($part:ident : $t:ident $(* $mul:expr)?),*) => {{
-                let mut parts = $s.trim().split(", ");
-                let info = GpuInfo {
-                    $(
-                    $part: {
-                        let $part = parts
-                            .next()
-                            .error(concat!("missing property: ", stringify!($part)))?
-                            .parse::<$t>()
-                            .unwrap_or_default();
-                        $(let $part = $part * $mul;)?
-                        $part
-                    },
-                    )*
-                };
-                Ok(info)
-            }}
-        }
-        // `memory` and `clocks` are initially in MiB and MHz, parse them accordingly
-        parse!(s -> name: String, mem_total: f64 * 1024.0 * 1024.0, utilization: f64, mem_used: f64 * 1024.0 * 1024.0, temperature: u32, fan_speed: u32, clocks: f64 * 1e6, power_draw: f64)
+    if format.contains_key("clocks") {
+        info.clocks = gpu.clock_info(Clock::Graphics).unwrap_or_default() as f64 * 1e6;
     }
+    if format.contains_key("power") {
+        info.power_draw = gpu.power_usage().unwrap_or_default() as f64 / 1e3;
+    }
+    Ok(info)
 }
 
 async fn set_fan_speed(id: u64, speed: Option<u32>) -> Result<()> {
