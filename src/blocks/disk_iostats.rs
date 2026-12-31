@@ -83,33 +83,28 @@ pub(crate) async fn run(config: &Config, api: &CommonApi, plan: &Arc<BlockPlan>)
     let mut stats_timer = Instant::now();
 
     loop {
-        let mut device = config.device.clone();
-        if device.is_none() {
-            device = find_device().await?;
-        }
+        let device = match &config.device {
+            Some(device) => resolve_device(device).await,
+            None => find_device().await?,
+        };
         match device {
             None => {
+                // The counters restart from zero when the device comes back
+                old_stats = None;
                 api.set_widget(output_missing.new_widget())?;
             }
-            Some(mut device) => {
+            Some(device) => {
                 let mut widget = output_main.new_widget();
-
-                if let Ok(link) = read_link(Path::new("/dev/").join(&device)).await
-                    && let Some(name) = link.file_name()
-                    && let Ok(target) = name.to_os_string().into_string()
-                {
-                    device = target;
-                }
 
                 let new_stats = read_stats(&device).await?;
                 let sector_size = read_sector_size(&device).await?;
 
                 let mut speed_read = 0.0;
                 let mut speed_write = 0.0;
+                let elapsed = stats_timer.elapsed().as_secs_f64();
+                stats_timer = Instant::now();
                 if let Some(old_stats) = old_stats {
                     let diff = new_stats - old_stats;
-                    let elapsed = stats_timer.elapsed().as_secs_f64();
-                    stats_timer = Instant::now();
                     let size_read = diff.sectors_read as u64 * sector_size;
                     let size_written = diff.sectors_written as u64 * sector_size;
                     speed_read = size_read as f64 / elapsed;
@@ -133,6 +128,22 @@ pub(crate) async fn run(config: &Config, api: &CommonApi, plan: &Arc<BlockPlan>)
             _ = api.wait_for_update_request() => continue,
         }
     }
+}
+
+/// Get the kernel name of a configured device, following persistent names such as
+/// `disk/by-partlabel/Games`. Returns `None` if the device is missing.
+async fn resolve_device(device: &str) -> Option<String> {
+    let mut name = device.to_string();
+    if let Ok(link) = read_link(Path::new("/dev/").join(device)).await
+        && let Some(target) = link.file_name()
+        && let Ok(target) = target.to_os_string().into_string()
+    {
+        name = target;
+    }
+    Path::new(BLOCK_DEVICES_PATH)
+        .join(&name)
+        .exists()
+        .then_some(name)
 }
 
 async fn find_device() -> Result<Option<String>> {
@@ -253,5 +264,22 @@ mod tests {
         let plan = prepare(&config).unwrap();
         let missing = plan.output("missing").unwrap();
         assert!(missing.format().contains_key("device"));
+    }
+
+    #[tokio::test]
+    async fn missing_configured_device_is_none() {
+        assert_eq!(resolve_device("i3status-rs-no-such-device").await, None);
+        assert_eq!(
+            resolve_device("disk/by-id/i3status-rs-no-such-device").await,
+            None
+        );
+    }
+
+    #[tokio::test]
+    async fn present_configured_device_is_resolved() {
+        // There may be no block device at all, in a container for example
+        if let Some(device) = find_device().await.unwrap() {
+            assert_eq!(resolve_device(&device).await, Some(device));
+        }
     }
 }
