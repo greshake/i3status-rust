@@ -40,7 +40,9 @@ pub use serde_json;
 pub use tokio;
 
 use std::borrow::Cow;
+use std::cell::RefCell;
 use std::pin::Pin;
+use std::rc::Rc;
 use std::sync::{Arc, LazyLock};
 use std::time::Duration;
 
@@ -156,6 +158,7 @@ pub struct BarState {
     widget_updates_stream: BoxedStream<Vec<usize>>,
     signals_stream: BoxedStream<Signal>,
     events_stream: BoxedStream<I3BarEvent>,
+    double_click_handlers: Rc<RefCell<Vec<ClickHandler>>>,
 }
 
 #[derive(Debug)]
@@ -261,6 +264,9 @@ impl BarState {
         let (request_sender, request_receiver) = mpsc::unbounded_channel();
         let (widget_updates_sender, widget_updates_stream) =
             formatting::scheduling::manage_widgets_updates();
+        let double_click_handlers: Rc<RefCell<Vec<ClickHandler>>> =
+            Rc::new(RefCell::new(Vec::new()));
+        let handlers = Rc::clone(&double_click_handlers);
         Self {
             blocks: Vec::new(),
             fullscreen_block: None,
@@ -278,7 +284,14 @@ impl BarState {
             events_stream: i3bar_event::events_stream(
                 config.invert_scrolling,
                 Duration::from_millis(config.double_click_delay),
+                move |event| {
+                    handlers
+                        .borrow()
+                        .get(event.id)
+                        .is_some_and(|handler| handler.has_double_click(event))
+                },
             ),
+            double_click_handlers,
 
             config,
         }
@@ -337,6 +350,11 @@ impl BarState {
             block_config.common.max_retries.is_some(),
         );
 
+        let click_handler = block_config.common.click;
+        self.double_click_handlers
+            .borrow_mut()
+            .push(click_handler.clone());
+
         let block = Block {
             id: self.blocks.len(),
             name: block_config.config.name(),
@@ -344,7 +362,7 @@ impl BarState {
             update_request,
             action_sender: None,
 
-            click_handler: block_config.common.click,
+            click_handler,
             default_actions: &[],
             signal: block_config.common.signal,
             shared_config,
