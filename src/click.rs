@@ -12,7 +12,7 @@ use crate::wrappers::SerdeRegex;
 ///
 /// Note that in order for double clicks to be registered, you have to set `double_click_delay` to a
 /// non-zero value. `200` might be a good choice. Note that enabling this functionality will
-/// make left clicks less responsive and feel a bit laggy.
+/// make left clicks on blocks with a `double_left` click handler less responsive.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum MouseButton {
     Left,
@@ -37,16 +37,14 @@ pub struct PostActions {
 pub struct ClickHandler(Vec<ClickConfigEntry>);
 
 impl ClickHandler {
-    pub async fn handle(&self, event: &I3BarEvent) -> Result<Option<PostActions>> {
-        let Some(entry) = self
-            .0
+    pub fn has_double_click(&self, event: &I3BarEvent) -> bool {
+        self.0
             .iter()
-            .filter(|e| e.button == event.button)
-            .find(|e| match &e.widget {
-                None => event.instance.is_none(),
-                Some(re) => re.0.is_match(event.instance.as_deref().unwrap_or("block")),
-            })
-        else {
+            .any(|e| e.button == MouseButton::DoubleLeft && e.matches_widget(event))
+    }
+
+    pub async fn handle(&self, event: &I3BarEvent) -> Result<Option<PostActions>> {
+        let Some(entry) = self.0.iter().find(|e| e.matches(event)) else {
             return Ok(None);
         };
 
@@ -63,6 +61,19 @@ impl ClickHandler {
             action: entry.action.clone(),
             update: entry.update,
         }))
+    }
+}
+
+impl ClickConfigEntry {
+    fn matches_widget(&self, event: &I3BarEvent) -> bool {
+        match &self.widget {
+            None => event.instance.is_none(),
+            Some(re) => re.0.is_match(event.instance.as_deref().unwrap_or("block")),
+        }
+    }
+
+    fn matches(&self, event: &I3BarEvent) -> bool {
+        self.button == event.button && self.matches_widget(event)
     }
 }
 
@@ -156,5 +167,43 @@ impl<'de> Deserialize<'de> for MouseButton {
         }
 
         deserializer.deserialize_any(MouseButtonVisitor)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::wrappers::SerdeRegex;
+
+    fn handler(button: MouseButton, widget: Option<&str>) -> ClickHandler {
+        ClickHandler(vec![ClickConfigEntry {
+            button,
+            widget: widget.map(|w| SerdeRegex(w.parse().unwrap())),
+            cmd: None,
+            action: None,
+            sync: false,
+            update: false,
+        }])
+    }
+
+    fn event(instance: Option<&str>) -> I3BarEvent {
+        I3BarEvent {
+            id: 0,
+            instance: instance.map(str::to_owned),
+            button: MouseButton::Left,
+        }
+    }
+
+    #[test]
+    fn detects_double_click_handler_for_matching_event() {
+        assert!(handler(MouseButton::DoubleLeft, None).has_double_click(&event(None)));
+        assert!(!handler(MouseButton::DoubleLeft, None).has_double_click(&event(Some("widget"))));
+        assert!(
+            handler(MouseButton::DoubleLeft, Some("w.*")).has_double_click(&event(Some("widget")))
+        );
+        assert!(
+            !handler(MouseButton::DoubleLeft, Some("w.*")).has_double_click(&event(Some("other")))
+        );
+        assert!(!handler(MouseButton::Left, None).has_double_click(&event(None)));
     }
 }
